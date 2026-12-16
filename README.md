@@ -53,3 +53,10 @@ node --check static/app.js
 
 ## V1.2.2 評分改善
 以職缺 J 編號及履歷 R 編號對應原文段落，後端還原引用文字，並提供全半形及排版空白的比對備援。無法驗證的職缺條件列入覆蓋率分母；正向履歷證據不足仍為 unknown，而非任意給分。分數僅代表已有效評估條件，不是錄取機率。
+
+## V1.3（本地驗證，尚未部署）
+- 公開職缺 API：Greenhouse、Lever、新增 Ashby、SmartRecruiters。Ashby 依原始網址比對唯一已列出職缺，不以相似職缺替代；超過原有 18,000 字元限制則提示手動輸入。
+- 可選的授權網頁結構化 JobPosting JSON-LD：預設停用；只有管理者確認發布者允許、並將完整無查詢字串 HTTPS 網址放入 APPROVED_JOB_URLS（空白分隔）才可啟用。拒絕任意網址、私人網路位址、跳轉、robots 禁止及多筆 JobPosting。此功能未做真實授權網站驗證；DNS 預檢並非固定連線 IP，若將來對外啟用須再做網路層隔離及安全驗證。
+- 104、LinkedIn、Cake 維持既有 OpenAI 公開搜尋與精確職缺 ID 驗證，不直接請求其內部 API 或繞過存取限制。無法驗證時手動貼上。104 可透過官方 robots.txt 所列 [爬蟲權限申請](https://forms.cloud.microsoft/r/Zim6WH7i7U) 洽詢。
+- 2026-12-16 測試：19 項本地後端測試、前端 JS 語法檢查；Ashby、SmartRecruiters 的實際公開 HTTP API 回傳以 curl 取得後成功通過同一個後端解析器。尚未以 Render 環境或本地 OpenAI 真實金鑰重測整條流程。
+- API 文件：https://developers.ashbyhq.com/docs/public-job-posting-api 、https://developers.smartrecruiters.com/reference/v1getposting
