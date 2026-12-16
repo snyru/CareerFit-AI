@@ -58,10 +58,22 @@ class CareerFitTests(unittest.TestCase):
             calls.clear()
             payload["output"][0]["action"]["sources"]=[{"url":"https://www.104.com.tw/job/other"}]
             r=self.client.post("/api/job",json={"url":url,"code":"test"})
-            self.assertEqual(r.status_code,502)
+            self.assertEqual(r.status_code,502);self.assertEqual(r.json()["detail"],"job_not_found")
     def test_search_identity_linkedin(self):
         from app import search_identity
         self.assertEqual(search_identity("https://www.linkedin.com/jobs/view/intern-12345?trackingId=1"),search_identity("https://tw.linkedin.com/jobs/view/12345"))
+    def test_search_result_url(self):
+        from app import search_identity
+        self.assertEqual(search_identity("https://www.linkedin.com/jobs/search-results/?currentJobId=4470262847&keywords=business"),("linkedin.com","4470262847"))
+        self.assertIsNone(search_identity("https://www.linkedin.com/jobs/search-results/?currentJobId=1&currentJobId=2"))
+        self.assertEqual(search_identity("https://www.104.com.tw/job/8liyi?jobsource=company_job"),("104.com.tw","8liyi"))
+    def test_openai_error_classification(self):
+        from app import openai_response
+        from fastapi import HTTPException
+        for status,code,expected in [(429,"insufficient_quota","api_quota"),(401,"invalid_api_key","api_auth"),(404,"model_not_found","api_model"),(400,"invalid_request_error","api_request"),(429,"rate_limit_exceeded","api_limit")]:
+            r=MagicMock(status_code=status);r.json.return_value={"error":{"code":code}}
+            with self.assertRaises(HTTPException) as e: openai_response(r,"test")
+            self.assertEqual(e.exception.detail,expected)
     def test_missing_config(self):
         with patch.dict(os.environ,{"OPENAI_API_KEY":"","CAREERFIT_ACCESS_CODE":""}):
             r=self.client.post("/api/analyze",files={"file":("resume.pdf",self.pdf(),"application/pdf")},data={"job":"PM","jd":"Python","consent":"yes"})
