@@ -65,9 +65,12 @@
 - OpenAI Responses API，預設可由 OPENAI_MODEL 設定 gpt-5-mini，使用 JSON Schema；store=false 不等同於零保留。API 金鑰不進 GitHub。
 - 使用者自助分析，公開匿名訪客可使用固定範例；實際履歷分析需存取碼，避免公開濫用及費用失控。正式分析需先明示資料傳送。
 - URL 擷取第一版僅限公開 Greenhouse / Lever 職缺網域，不跟隨重新導向；其他網站可手動貼上。
-- Render Web Service 由 GitHub repo 連線，使用 requirements.txt、render.yaml 與環境變數，V1.1 正式部署與金鑰設定已完成。
+- Render Web Service 由 GitHub repo 連線，使用 requirements.txt、render.yaml 與環境變數，正式部署與金鑰設定仍待完成。
 
 ## V1.2 職缺搜尋擴充
 - 保留 Greenhouse / Lever 官方 API，新增 104、LinkedIn、Cake 公開索引搜尋備援。
 - 搜尋摘要須呈現來源與人工確認提示，不繞過登入或存取限制；不保證所有網址都可取得。
 - 使用既有存取碼與共用限流，每次至多兩次搜尋工具呼叫。
+
+## V1.3 多層職缺擷取（2026-12-16）
+保留既有黑白雙語介面與評分。依來源選用公開 API、經發布者授權的結構化網頁、AI 公開索引搜尋或手動輸入；只有可核對原始職缺才填入。新增 Ashby、SmartRecruiters。104、LinkedIn、Cake 不保證成功，不使用未公開內部 API。先完成本地測試，再由使用者確認部署；授權 HTML 功能預設停用。
