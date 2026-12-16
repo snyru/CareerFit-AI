@@ -2,7 +2,7 @@ import os, unittest
 from unittest.mock import patch, MagicMock
 import fitz
 from fastapi.testclient import TestClient
-from app import app, parse_pdf, score_result, Analysis, Requirement, IndexedAnalysis, IndexedRequirement, ground_analysis, index_text, actual_quote, endpoint, ai_analysis, DEMO_JD, DEMO_RESUME, calls
+from app import app, parse_pdf, score_result, Analysis, Requirement, IndexedAnalysis, IndexedRequirement, ground_analysis, index_text, actual_quote, ai_analysis, DEMO_JD, DEMO_RESUME, calls
 
 class CareerFitTests(unittest.TestCase):
     def setUp(self):
@@ -23,50 +23,24 @@ class CareerFitTests(unittest.TestCase):
         with self.assertRaises(Exception): parse_pdf(b"not pdf")
         d=fitz.open();d.new_page();b=d.tobytes();d.close()
         with self.assertRaises(Exception): parse_pdf(b)
-    def test_url(self):
-        self.assertIn("boards-api.greenhouse.io",endpoint("https://job-boards.greenhouse.io/example/jobs/123")[0])
-        for url in ["http://localhost","https://127.0.0.1","https://jobs.lever.co@localhost/x","https://job-boards.greenhouse.io.evil.com/a/jobs/1","https://job-boards.greenhouse.io/a/../../x"]:
-            self.assertEqual(self.client.post("/api/job",json={"url":url}).status_code,400)
-    def test_search_urls_and_auth(self):
-        from app import search_identity
-        for url in ["https://www.104.com.tw/job/abc123?jobsource=foo","https://www.linkedin.com/jobs/view/product-intern-123456","https://www.cake.me/companies/demo/jobs/pm"]:
-            self.assertIsNotNone(search_identity(url))
-            with patch.dict(os.environ,{"OPENAI_API_KEY":"fake","CAREERFIT_ACCESS_CODE":"test"}),patch("app.search_job") as search:
-                self.assertEqual(self.client.post("/api/job",json={"url":url,"code":"bad"}).status_code,403)
-                search.assert_not_called()
-        for url in ["https://www.104.com.tw.evil.com/job/test","https://www.104.com.tw@evil.com/job/test","https://www.linkedin.com/jobs/search","https://www.cake.me/companies/demo"]:
-            self.assertIsNone(search_identity(url))
-    def test_search_exact_source_and_quota(self):
-        from app import search_job, search_identity
-        url="https://www.104.com.tw/job/abc123?jobsource=tracking"
-        target="https://www.104.com.tw/job/abc123"
-        data={"job":"PM intern","company":"Example","jd":"Assist product planning and research; prepare product documentation and manage schedules."}
-        import json
-        response=MagicMock()
-        payload={"status":"completed","output":[{"type":"web_search_call","action":{"sources":[{"url":target}]}},{"type":"message","content":[{"type":"output_text","text":json.dumps(data)}]}]}
-        response.json.return_value=payload
-        client=MagicMock();client.__enter__.return_value.post.return_value=response
-        with patch.dict(os.environ,{"OPENAI_API_KEY":"fake","CAREERFIT_ACCESS_CODE":"test","HOURLY_LIMIT":"1"}),patch("app.httpx.Client",return_value=client):
-            r=self.client.post("/api/job",json={"url":url,"code":"test"})
-            self.assertEqual(r.status_code,200);self.assertEqual(r.json()["method"],"search")
-            self.assertEqual(r.json()["source"],target)
-            request=client.__enter__.return_value.post.call_args.kwargs["json"]
-            self.assertEqual(request["max_tool_calls"],2)
-            self.assertFalse(request["store"]);self.assertNotIn("tracking",request["input"])
-            self.assertEqual(request["tools"][0]["filters"]["allowed_domains"],["104.com.tw"])
-            self.assertEqual(self.client.post("/api/job",json={"url":url,"code":"test"}).status_code,429)
-            calls.clear()
-            payload["output"][0]["action"]["sources"]=[{"url":"https://www.104.com.tw/job/other"}]
-            r=self.client.post("/api/job",json={"url":url,"code":"test"})
-            self.assertEqual(r.status_code,502);self.assertEqual(r.json()["detail"],"job_not_found")
-    def test_search_identity_linkedin(self):
-        from app import search_identity
-        self.assertEqual(search_identity("https://www.linkedin.com/jobs/view/intern-12345?trackingId=1"),search_identity("https://tw.linkedin.com/jobs/view/12345"))
-    def test_search_result_url(self):
-        from app import search_identity
-        self.assertEqual(search_identity("https://www.linkedin.com/jobs/search-results/?currentJobId=4470262847&keywords=business"),("linkedin.com","4470262847"))
-        self.assertIsNone(search_identity("https://www.linkedin.com/jobs/search-results/?currentJobId=1&currentJobId=2"))
-        self.assertEqual(search_identity("https://www.104.com.tw/job/8liyi?jobsource=company_job"),("104.com.tw","8liyi"))
+    def test_manual_only(self):
+        html=self.client.get("/").text
+        js=self.client.get("/static/app.js").text
+        for field in ("jobUrl","urlFields","urlTab","manualTab","extractionStatus"):
+            self.assertNotIn(field,html)
+            self.assertNotIn(field,js)
+        for field in ('name="job"','name="company"','name="jd"'):
+            self.assertIn(field,html)
+        self.assertIn("manualNote",html)
+        with patch("app.httpx.Client") as http:
+            self.assertEqual(self.client.post("/api/job",json={"url":"https://www.104.com.tw/job/abc"}).status_code,404)
+            http.assert_not_called()
+    def test_manual_empty_fields(self):
+        with patch.dict(os.environ,{"OPENAI_API_KEY":"fake","CAREERFIT_ACCESS_CODE":"test"}),patch("app.ai_analysis") as ai:
+            for job,jd in [("","Python"),("PM","  ")]:
+                r=self.client.post("/api/analyze",files={"file":("resume.pdf",self.pdf(),"application/pdf")},data={"job":job,"jd":jd,"code":"test","consent":"yes"})
+                self.assertIn(r.status_code,(400,422))
+            ai.assert_not_called()
     def test_openai_error_classification(self):
         from app import openai_response
         from fastapi import HTTPException
