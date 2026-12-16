@@ -34,3 +34,6 @@ requirements.txt 與 render.yaml 定義依賴、Uvicorn 啟動指令及環境變
 - 以固定網域與職缺 ID 驗證公開網址；OpenAI Responses API web_search 使用 GPT-5.4 mini，獨立於原分析模型。
 - 比對搜尋來源識別碼，不符即拒絕；前端標示 AI 摘要與原始連結。
 - 搜尋只傳職缺網址，不傳履歷與存取碼。
+
+## V1.3 本地實作
+公開 API 使用固定主機、路徑及輸出限制；Ashby 檢查唯一的已列出原始網址。授權 HTML 僅 exact URL allowlist，robots 保守檢查與單一 JobPosting JSON-LD，預設關閉；啟用前仍須網路層安全評估。既有 104/LinkedIn/Cake 公開搜尋路徑保持原職缺 ID 驗證。新增 4 項測試，總計 19 項。實際回傳資料測試：Ashby 8,802 字元、SmartRecruiters 1,878 字元；curl 下載後用程式解析，並非 Render 端到端驗證。測試日期 2026-12-16。
