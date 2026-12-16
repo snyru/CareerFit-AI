@@ -3,6 +3,8 @@ import os, io, json, re, time, hmac, threading, logging, unicodedata
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
+import ipaddress, socket
+from urllib.robotparser import RobotFileParser
 from html.parser import HTMLParser
 import fitz, httpx
 from fastapi import FastAPI, Request, UploadFile, File, Form, HTTPException
@@ -257,11 +259,19 @@ def plain(html):
 def endpoint(url):
     try: u=urlsplit(url)
     except ValueError: fail("url")
-    if u.scheme!="https" or u.username or u.password or u.netloc not in {"boards.greenhouse.io","job-boards.greenhouse.io","jobs.lever.co","jobs.eu.lever.co"}: fail("url")
+    if u.scheme!="https" or u.username or u.password or u.netloc not in {"boards.greenhouse.io","job-boards.greenhouse.io","jobs.lever.co","jobs.eu.lever.co","jobs.smartrecruiters.com","jobs.ashbyhq.com"}: fail("url")
     if u.netloc.endswith("greenhouse.io"):
         m=re.fullmatch(r"/([A-Za-z0-9_-]+)/jobs/(\d+)/?",u.path)
         if not m: fail("url")
         return f"https://boards-api.greenhouse.io/v1/boards/{m[1]}/jobs/{m[2]}",{"content":"true"},"greenhouse",m[1]
+    if u.netloc=="jobs.smartrecruiters.com":
+        m=re.fullmatch(r"/([A-Za-z0-9_-]+)/([0-9]{5,30}|[A-Fa-f0-9-]{36})(?:-[A-Za-z0-9_%.-]+)?/?",u.path)
+        if not m: fail("url")
+        return f"https://api.smartrecruiters.com/v1/companies/{m[1]}/postings/{m[2]}",{},"smartrecruiters",m[1]
+    if u.netloc=="jobs.ashbyhq.com":
+        m=re.fullmatch(r"/([A-Za-z0-9_-]+)/([A-Fa-f0-9-]{36})/?",u.path)
+        if not m: fail("url")
+        return f"https://api.ashbyhq.com/posting-api/job-board/{m[1]}",{},"ashby",m[1]
     m=re.fullmatch(r"/([A-Za-z0-9_-]+)/([A-Fa-f0-9-]{36})/?",u.path)
     if not m: fail("url")
     host="api.eu.lever.co" if u.netloc=="jobs.eu.lever.co" else "api.lever.co"
@@ -347,6 +357,91 @@ def search_job(url, identity):
         logging.getLogger("uvicorn.error").warning("OpenAI job search: invalid response")
         fail("api_format",502)
 
+# Direct HTML is opt-in for explicitly approved exact URLs, not arbitrary websites.
+# Do not configure a URL unless the publisher permits automated retrieval.
+class JobPostingParser(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.active=False; self.parts=[]; self.documents=[]
+    def handle_starttag(self, tag, attrs):
+        if tag=="script" and dict(attrs).get("type","").lower()=="application/ld+json":
+            self.active=True; self.parts=[]
+    def handle_data(self,data):
+        if self.active: self.parts.append(data)
+    def handle_endtag(self,tag):
+        if tag=="script" and self.active:
+            try: self.documents.append(json.loads("".join(self.parts)))
+            except ValueError: pass
+            self.active=False
+
+def structured_job(html):
+    parser=JobPostingParser(); parser.feed(html)
+    def nodes(obj):
+        if isinstance(obj,list):
+            for x in obj: yield from nodes(x)
+        elif isinstance(obj,dict):
+            types=obj.get("@type",[])
+            if types=="JobPosting" or isinstance(types,list) and "JobPosting" in types: yield obj
+            yield from nodes(obj.get("@graph",[]))
+    jobs=list(nodes(parser.documents))
+    if len(jobs)!=1: fail("extract",502)
+    j=jobs[0]
+    return j.get("title"), j.get("hiringOrganization",{}).get("name",""), plain(j.get("description",""))
+
+def approved_url(url):
+    # Exact URL matching prevents user-chosen hosts, paths and query strings.
+    u=urlsplit(url)
+    approved=set(os.getenv("APPROVED_JOB_URLS","").split())
+    return (url in approved and u.scheme=="https" and u.hostname is not None
+            and u.netloc==u.hostname and not u.query and not u.fragment
+            and not any(u.hostname==d or u.hostname.endswith("."+d) for d in ("104.com.tw","linkedin.com","cake.me","cakeresume.com")))
+
+def bounded_get(client,url,params=None,cap=1024*1024):
+    with client.stream("GET",url,params=params) as r:
+        r.raise_for_status()
+        data=bytearray()
+        for chunk in r.iter_bytes():
+            data.extend(chunk)
+            if len(data)>cap: fail("extract",502)
+    return bytes(data)
+
+def approved_html(client,url):
+    hostname=urlsplit(url).hostname
+    addresses=socket.getaddrinfo(hostname,443,type=socket.SOCK_STREAM)
+    if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses): fail("url")
+    robots=bounded_get(client,f"https://{hostname}/robots.txt",cap=256*1024).decode("utf-8")
+    # urllib's parser does not handle wildcard/end-anchor paths. Fail closed
+    # for such rules rather than accidentally ignoring a publisher restriction.
+    for line in robots.splitlines():
+        rule=line.split("#",1)[0].strip()
+        if ":" in rule and rule.split(":",1)[0].lower().strip() in ("allow","disallow") and any(x in rule.split(":",1)[1] for x in ("*","$")):
+            fail("extract",502)
+    policy=RobotFileParser(); policy.parse(robots.splitlines())
+    if not policy.can_fetch("CareerFitAI",url): fail("extract",502)
+    return structured_job(bounded_get(client,url).decode("utf-8"))
+
+def parse_api_job(j,kind,company,url):
+    if kind=="greenhouse":
+        title=j["title"]; jd=plain(j["content"])
+    elif kind=="lever":
+        title=j["text"]; jd="\n".join([plain(j.get("description",""))]+[plain(x.get("text",""))+"\n"+plain(x.get("content","")) for x in j.get("lists",[])]+[plain(j.get("additional",""))])
+    elif kind=="smartrecruiters":
+        title=j["name"]; company=j.get("company",{}).get("name",company)
+        sections=j.get("jobAd",{}).get("sections",{})
+        jd="\n".join(plain(sections.get(k,{}).get("text","")) for k in ("jobDescription","qualifications","additionalInformation"))
+    elif kind=="ashby":
+        def key(link):
+            u=urlsplit(link)
+            return (u.netloc.lower(),u.path.rstrip("/").lower()) if u.scheme=="https" else None
+        found=[x for x in j["jobs"] if x.get("isListed") is not False and key(x.get("jobUrl",""))==key(url)]
+        if len(found)!=1: fail("job_not_found",502)
+        title=found[0]["title"]; jd=found[0].get("descriptionPlain") or plain(found[0].get("descriptionHtml",""))
+    else: fail("extract",502)
+    return title,company,jd
+
+def verified_job(title,company,jd,url,method):
+    if not isinstance(title,str) or not title.strip() or not isinstance(jd,str) or len(jd.strip())<20 or len(jd)>MAX_TEXT: fail("extract",502)
+    return {"job":title[:200],"company":str(company or "")[:200],"jd":jd.strip(),"method":method,"source":url}
+
 class JobURL(Strict):
     url: str
     code: str = ""
@@ -358,20 +453,15 @@ def fetch_job(body:JobURL):
     if identity:
         authorize(body.code)
         return search_job(url,identity)
-    target, params, kind, company=endpoint(url)
     try:
-        with httpx.Client(timeout=8,follow_redirects=False,trust_env=False) as client:
-            with client.stream("GET",target,params=params) as r:
-                r.raise_for_status()
-                data=bytearray()
-                for chunk in r.iter_bytes():
-                    data.extend(chunk)
-                    if len(data)>1024*1024: fail("extract")
-        j=json.loads(data)
-        if kind=="greenhouse": title=j["title"]; jd=plain(j["content"])
-        else:
-            title=j["text"]; jd="\n".join([plain(j.get("description",""))]+[plain(x.get("text",""))+"\n"+plain(x.get("content","")) for x in j.get("lists",[])]+[plain(j.get("additional",""))])
-        if len(jd)<20 or len(jd)>MAX_TEXT: fail("extract")
-        return {"job":str(title)[:200],"company":company,"jd":jd,"method":"direct"}
+        html=approved_url(url)
+        if not html: target,params,kind,company=endpoint(url)
+        with httpx.Client(timeout=8,follow_redirects=False,trust_env=False,headers={"User-Agent":"CareerFitAI/1.3"}) as client:
+            if html:
+                title,company,jd=approved_html(client,url)
+            else:
+                data=bounded_get(client,target,params,cap=8*1024*1024 if kind=="ashby" else 1024*1024)
+                title,company,jd=parse_api_job(json.loads(data),kind,company,url)
+        return verified_job(title,company,jd,url,"html" if html else "direct")
     except HTTPException: raise
-    except (httpx.HTTPError,ValueError,KeyError,TypeError): fail("extract",502)
+    except (httpx.HTTPError,ValueError,KeyError,TypeError,AttributeError,OSError): fail("extract",502)
