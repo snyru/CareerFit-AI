@@ -29,3 +29,8 @@ matched=1、partial=0.5、missing=0、unknown 不計；無可評估類別排除�
 
 ## 7. 部署
 requirements.txt 與 render.yaml 定義依賴、Uvicorn 啟動指令及環境變數；GitHub Repository：https://github.com/snyru/CareerFit-AI（main）。Render 與 GitHub 連接後可由 main 分支自動部署。API 需另外設定和測試。
+
+## V1.2 技術更新
+- 以固定網域與職缺 ID 驗證公開網址；OpenAI Responses API web_search 使用 GPT-5.4 mini，獨立於原分析模型。
+- 比對搜尋來源識別碼，不符即拒絕；前端標示 AI 摘要與原始連結。
+- 搜尋只傳職缺網址，不傳履歷與存取碼。
