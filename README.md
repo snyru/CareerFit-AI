@@ -1,4 +1,4 @@
-# CareerFit AI · V1.1
+# CareerFit AI · V1.2
 AI 履歷與職缺匹配分析系統｜Python & GenAI 期末專題
 
 以求職者自助分析為定位；PDF 履歷、目標職缺、OpenAI 結構化分析、Python 加權分數、改善建議及個人化面試題目。黑白極簡、中英雙語、微互動。分數不是錄取機率。
@@ -37,10 +37,11 @@ uvicorn app:app --host 127.0.0.1 --port 8000
 python -m unittest discover -s tests -v
 node --check static/app.js
 ```
-8 項後端測試通過（含 PDF、兩種語言範例、分數、阻擋不支援 URL、存取碼、OpenAI 模擬請求與原文證據驗證）。沒有送出真實 OpenAI API 或使用者履歷；沒有實際部署。Chromium 執行檔缺失，未完成瀏覽器視覺測試。
+11 項後端測試通過（含 PDF、兩種語言範例、分數、阻擋不支援 URL、存取碼、OpenAI 模擬請求與原文證據驗證）。沒有送出真實 OpenAI API 或使用者履歷；已部署 V1.1，V1.2 更新以 Render 狀態為準。Chromium 執行檔缺失，未完成瀏覽器視覺測試。
 
 ## 限制
-- URL 擷取限 Greenhouse / Lever 公開職缺 API，其他（104、LinkedIn、Cake）手動貼上。未做外網實測。
+- Greenhouse / Lever 使用公開 API；104、LinkedIn、Cake 使用 OpenAI Web Search 嘗試搜尋公開索引，非直接爬蟲。僅接受原職缺 ID 出現在搜尋來源的結果；填入的是 AI 摘要，請核對原頁。登入、過期、未索引或內容不足的職缺請手動貼上。真實搜尋尚待使用者驗證。
+- 搜尋使用獨立模型 OPENAI_SEARCH_MODEL（預設 gpt-5.4-mini），每次最多 2 次工具呼叫，與正式分析共用存取碼和每小時 12 次請求限制；搜尋另計 API 費用。
 - 僅含可擷取文字的 PDF，10 MB / 20 頁 / 18,000 字元，不支援 OCR。
 - 不永久儲存履歷；第三方資料處理及保留依其政策，store=false 不等於零保留。
 - 評分規則為專題初稿，未經招募驗證；原文驗證不保證 AI 所有解讀正確。
