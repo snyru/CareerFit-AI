@@ -124,4 +124,49 @@ class CareerFitTests(unittest.TestCase):
             self.assertTrue(args.kwargs["json"]["text"]["format"]["strict"])
             import json
             self.assertEqual(json.loads(args.kwargs["json"]["input"])["jd"],{"J1":"jd"})
+    def test_v13_api_routes(self):
+        from app import endpoint
+        a="https://jobs.ashbyhq.com/Example/01234567-0123-0123-0123-012345678901"
+        b="https://jobs.smartrecruiters.com/Example/744000167370335-product-manager"
+        self.assertEqual(endpoint(a)[2],"ashby")
+        self.assertEqual(endpoint(b)[0],"https://api.smartrecruiters.com/v1/companies/Example/postings/744000167370335")
+        for url in [a+"/application",b.replace("jobs.smartrecruiters.com","jobs.smartrecruiters.com.evil.com")]:
+            self.assertEqual(self.client.post("/api/job",json={"url":url}).status_code,400)
+    def test_v13_ashby_exact(self):
+        from app import parse_api_job
+        from fastapi import HTTPException
+        url="https://jobs.ashbyhq.com/Example/01234567-0123-0123-0123-012345678901"
+        entry={"jobUrl":url,"title":"Product Manager","descriptionPlain":"Manage projects and product planning.","isListed":True}
+        self.assertEqual(parse_api_job({"jobs":[entry]},"ashby","Example",url)[0],"Product Manager")
+        for jobs in [[],[entry,entry],[dict(entry,isListed=False)],[dict(entry,jobUrl=url+"0")]]:
+            with self.assertRaises(HTTPException): parse_api_job({"jobs":jobs},"ashby","Example",url)
+    def test_v13_smartrecruiters_api(self):
+        import json
+        payload={"name":"PM","company":{"name":"Example Inc"},"jobAd":{"sections":{"jobDescription":{"text":"<p>Manage product delivery.</p>"},"qualifications":{"text":"<p>Experience with research.</p>"}}}}
+        with patch("app.bounded_get",return_value=json.dumps(payload).encode()):
+            response=self.client.post("/api/job",json={"url":"https://jobs.smartrecruiters.com/Example/744000167370335-pm"})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json()["company"],"Example Inc")
+        self.assertIn("Experience with research.",response.json()["jd"])
+        self.assertEqual(response.json()["method"],"direct")
+    def test_v13_approved_html(self):
+        from app import structured_job,approved_url,approved_html
+        import json
+        from fastapi import HTTPException
+        url="https://careers.example.com/jobs/1"
+        job={"@type":"JobPosting","title":"PM","hiringOrganization":{"name":"Example"},"description":"<p>Manage the product roadmap.</p>"}
+        html=lambda j:'<script type="application/ld+json">'+json.dumps(j)+'</script>'
+        self.assertEqual(structured_job(html({"@graph":[job]}))[0],"PM")
+        with self.assertRaises(HTTPException): structured_job(html([job,job]))
+        with patch.dict(os.environ,{"APPROVED_JOB_URLS":url+" https://www.104.com.tw/job/abc"}):
+            self.assertTrue(approved_url(url)); self.assertFalse(approved_url(url+"?tracking=1"))
+            self.assertFalse(approved_url("https://www.104.com.tw/job/abc"))
+            address=[(2,1,6,"",("93.184.216.34",443))]
+            with patch("app.socket.getaddrinfo",return_value=address),patch("app.bounded_get",side_effect=[b"User-agent: *\nDisallow: /private",html(job).encode()]):
+                r=self.client.post("/api/job",json={"url":url})
+                self.assertEqual(r.status_code,200);self.assertEqual(r.json()["method"],"html")
+            with patch("app.socket.getaddrinfo",return_value=address),patch("app.bounded_get",return_value=b"User-agent: *\nDisallow: /jobs"):
+                self.assertEqual(self.client.post("/api/job",json={"url":url}).status_code,502)
+            with patch("app.socket.getaddrinfo",return_value=[(2,1,6,"",("127.0.0.1",443))]),patch("app.bounded_get") as get:
+                self.assertEqual(self.client.post("/api/job",json={"url":url}).status_code,400);get.assert_not_called()
 if __name__=="__main__":unittest.main()
