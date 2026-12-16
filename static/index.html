@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CareerFit AI</title><link rel="stylesheet" href="/static/style.css"><script src="/static/app.js" defer></script></head>
+<body><header><a class="brand" href="/"><span class="logo">C↗</span>CareerFit AI</a><div class="header-right"><span class="status" id="serviceStatus"></span><button id="lang" type="button" class="language">EN / 中</button></div></header>
+<main>
+<nav aria-label="Workflow"><span id="step1" class="active"><b>01</b> <span data-t="input"></span></span><i></i><span id="step2"><b>02</b> <span data-t="report"></span></span><i></i><span id="step3"><b>03</b> <span data-t="interview"></span></span></nav>
+<section id="home" class="page">
+<div class="hero"><p class="eyebrow">CAREER INTELLIGENCE</p><h1>Find your fit.<br>Build your future<span class="dot">.</span></h1><p data-t="intro"></p><button type="button" id="demo" class="outline"><span data-t="demo"></span> ↗</button></div>
+<form id="analysisForm">
+<div class="columns">
+<section class="panel"><div class="panel-top"><span class="step">01</span><span class="glyph">↥</span></div><h2 data-t="upload"></h2><label for="file" class="drop"><span class="upload-icon">↑</span><strong id="filename" data-t="choose"></strong><small>PDF · 10 MB · 20 pages</small><span class="outline small" data-t="browse"></span></label><input id="file" name="file" type="file" accept="application/pdf" required><p class="muted" data-t="pdfnote"></p></section>
+<section class="panel"><div class="panel-top"><span class="step">02</span><span class="glyph">↗</span></div><h2 data-t="target"></h2><div class="switch"><button id="urlTab" type="button" class="selected" data-t="url"></button><button id="manualTab" type="button" data-t="manual"></button></div>
+<div id="urlFields"><label for="jobUrl" data-t="urlLabel"></label><div class="inline"><input id="jobUrl" type="url" placeholder="https://…"><button type="button" id="extract" class="outline" data-t="fetch"></button></div><p class="muted" data-t="urlnote"></p></div>
+<label for="company" data-t="company"></label><input id="company" name="company" maxlength="200" placeholder="Example Tech"><label for="job" data-t="job"></label><input id="job" name="job" maxlength="200" required placeholder="Product Manager Intern"><label for="jd" data-t="jd"></label><textarea id="jd" name="jd" required maxlength="18000" rows="5"></textarea></section>
+</div>
+<section class="actions"><div class="security"><label for="code" data-t="code"></label><input type="password" id="code" name="code" autocomplete="off" required><p class="muted" data-t="codenote"></p><label class="check"><input type="checkbox" id="consent" required><span data-t="consent"></span></label></div><button class="primary" type="submit"><span data-t="analyze"></span><span class="arrow">→</span></button><p class="muted center" data-t="disclaimer"></p></section>
+</form></section>
+<section id="loading" class="page" hidden><div class="hero"><div class="spinner"></div><h1 data-t="loading"></h1><p data-t="loadingnote"></p><button id="cancel" class="outline" data-t="cancel"></button></div></section>
+<section id="result" class="page" hidden><button class="back" id="back">← <span data-t="back"></span></button><div class="result-heading"><div><p class="eyebrow" data-t="report"></p><h1 id="resultJob"></h1><p id="resultCompany"></p></div><span id="resultMode" class="pill"></span></div>
+<div class="columns report-columns"><section class="panel overview"><div class="score-head"><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="50"/><circle id="ringMeter" cx="60" cy="60" r="50"/></svg><div class="score-label"><strong id="score">—</strong><small data-t="score"></small></div></div><div><h2 data-t="summary"></h2><p id="summary"></p><p class="muted" id="coverage"></p></div></div><div class="stats" id="stats"></div><p class="muted" data-t="disclaimer"></p><p id="requiredAlert" class="alert" hidden></p></section>
+<section class="panel"><h2 data-t="metrics"></h2><div id="metrics"></div></section></div>
+<section class="panel"><h2 data-t="evidence"></h2><div id="evidence"></div></section>
+<section class="panel soft"><h2 data-t="recommend"></h2><ol id="tips"></ol></section>
+<button id="toInterview" class="primary"><span data-t="questions"></span><span class="arrow">→</span></button></section>
+<section id="interview" class="page" hidden><button id="toReport" class="back">← <span data-t="backReport"></span></button><div class="hero left"><p class="eyebrow">INTERVIEW PREPARATION</p><h1 data-t="interviewTitle"></h1><p id="questionJob"></p></div><div id="questionList"></div><button id="restart" class="outline" data-t="restart"></button></section>
+<div id="error" class="error" role="alert" hidden></div>
+</main><footer><span>CareerFit AI © 2026</span><span data-t="disclaimer"></span></footer></body></html>
