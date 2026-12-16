@@ -2,7 +2,7 @@ import os, unittest
 from unittest.mock import patch, MagicMock
 import fitz
 from fastapi.testclient import TestClient
-from app import app, parse_pdf, score_result, Analysis, Requirement, endpoint, ai_analysis, DEMO_JD, DEMO_RESUME, calls
+from app import app, parse_pdf, score_result, Analysis, Requirement, IndexedAnalysis, IndexedRequirement, ground_analysis, index_text, actual_quote, endpoint, ai_analysis, DEMO_JD, DEMO_RESUME, calls
 
 class CareerFitTests(unittest.TestCase):
     def setUp(self):
@@ -88,8 +88,32 @@ class CareerFitTests(unittest.TestCase):
     def test_bad_evidence(self):
         a=Analysis(summary="Test",requirements=[Requirement(category="technical",requirement="Python",jd_evidence="Python",resume_evidence="fake quote",status="matched",required=True,explanation="fake")],recommendations=[],questions=[])
         r=score_result(a,DEMO_RESUME,DEMO_JD);self.assertIsNone(r["score"]);self.assertEqual(r["counts"],{"unknown":1})
+    def test_chinese_grounding_and_score(self):
+        jd="工作內容：專案協作；中文書寫能力；政府委辦計畫經驗。"
+        resume="曾參與四人專案團隊，管理時程。\n撰寫會議紀錄與中文文件。"
+        a=IndexedAnalysis(summary="測試",requirements=[
+            IndexedRequirement(category="competency",requirement="跨部門合作",jd_ref="J1",jd_evidence="模型改寫的原文",resume_ref="R1",resume_evidence="另一段改寫",status="matched",required=True,explanation="測試"),
+            IndexedRequirement(category="technical",requirement="中文書寫",jd_ref="J2",jd_evidence="",resume_ref="R2",resume_evidence="",status="matched",required=True,explanation="測試"),
+            IndexedRequirement(category="experience",requirement="政府委辦經驗",jd_ref="J3",jd_evidence="",resume_ref="",resume_evidence="",status="missing",required=True,explanation="無證據")
+        ],recommendations=[],questions=[])
+        r=score_result(ground_analysis(a,resume,jd),resume,jd)
+        self.assertEqual(r["counts"],{"matched":2,"missing":1})
+        self.assertEqual(r["score"],68.8)
+        self.assertEqual(r["coverage"],100)
+        self.assertEqual(r["requirements"][0]["jd_evidence"],"工作內容：專案協作；")
+        self.assertEqual(r["requirements"][0]["resume_evidence"],"曾參與四人專案團隊，管理時程。")
+    def test_invalid_ids_and_normalized_quote(self):
+        jd="熟悉 Ｅｘｃｅｌ。\n需具備 SQL 技能。";resume="使用 Excel 整理資料。"
+        self.assertEqual(actual_quote("熟悉 Excel｡",jd),"熟悉 Ｅｘｃｅｌ。")
+        a=IndexedAnalysis(summary="Test",requirements=[
+            IndexedRequirement(category="technical",requirement="Excel",jd_ref="J999",jd_evidence="熟悉 Excel｡",resume_ref="R999",resume_evidence="使用 Excel 整理資料。",status="matched",required=True,explanation="Test"),
+            IndexedRequirement(category="technical",requirement="SQL",jd_ref="J999",jd_evidence="虛構要求",resume_ref="R999",resume_evidence="虛構證據",status="matched",required=True,explanation="Test")],recommendations=[],questions=[])
+        r=score_result(ground_analysis(a,resume,jd),resume,jd)
+        self.assertEqual(r["counts"],{"matched":1});self.assertEqual(r["unverified_count"],1)
+        self.assertEqual(r["coverage"],50)
+        self.assertEqual(r["requirements"][0]["jd_evidence"],"熟悉 Ｅｘｃｅｌ。")
     def test_openai_payload(self):
-        a=Analysis(summary="Test",requirements=[],recommendations=[],questions=[])
+        a=IndexedAnalysis(summary="Test",requirements=[],recommendations=[],questions=[])
         response=MagicMock();response.json.return_value={"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":a.model_dump_json()}]}]}
         client=MagicMock();client.__enter__.return_value.post.return_value=response
         with patch.dict(os.environ,{"OPENAI_API_KEY":"fake"}),patch("app.httpx.Client",return_value=client):
@@ -98,4 +122,6 @@ class CareerFitTests(unittest.TestCase):
             self.assertEqual(args.args[0],"https://api.openai.com/v1/responses")
             self.assertFalse(args.kwargs["json"]["store"])
             self.assertTrue(args.kwargs["json"]["text"]["format"]["strict"])
+            import json
+            self.assertEqual(json.loads(args.kwargs["json"]["input"])["jd"],{"J1":"jd"})
 if __name__=="__main__":unittest.main()
